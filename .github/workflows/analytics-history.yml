@@ -31,7 +31,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: Homebrew/actions/setup-homebrew@b4c226ae32acab42c7c2c0745ad224a1e9958022 # 2026.11.30.1
+      - uses: Homebrew/actions/setup-homebrew@b5774e604ae5b43db5b6eb59a831cb604f1ce660 # 2026.12.07.1
         with:
           stable: false
 
@@ -113,7 +113,7 @@ jobs:
 
       - name: Configure Git user
         if: env.PUBLISH == 'true'
-        uses: Homebrew/actions/git-user-config@b4c226ae32acab42c7c2c0745ad224a1e9958022 # 2026.11.30.1
+        uses: Homebrew/actions/git-user-config@b5774e604ae5b43db5b6eb59a831cb604f1ce660 # 2026.12.07.1
         with:
           username: github-actions[bot]
 
@@ -149,7 +149,7 @@ jobs:
       - name: Propose completed-year archive
         if: env.PUBLISH == 'true' && steps.archive.outputs.branch != ''
         # TODO: Pin a released Homebrew/actions commit and add its version tag.
-        uses: Homebrew/actions/get-or-create-pull-request@b4c226ae32acab42c7c2c0745ad224a1e9958022
+        uses: Homebrew/actions/get-or-create-pull-request@b5774e604ae5b43db5b6eb59a831cb604f1ce660
         with:
           head: ${{ steps.archive.outputs.branch }}
           base: ${{ github.event.repository.default_branch }}
