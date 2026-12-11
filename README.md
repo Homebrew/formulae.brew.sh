@@ -36,7 +36,7 @@ local tap checkouts or Homebrew repository write access.
 
 ## Search
 
-Search is indexed by Algolia crawler at <https://crawler.algolia.com/admin/crawlers/26b9e6e2-bce4-4f42-9930-6b6ddf06cc9e/overview>.
+Search is indexed by the Algolia crawler at <https://crawler.algolia.com/admin/crawlers/26b9e6e2-bce4-4f42-9930-6b6ddf06cc9e/overview>.
 This is only accessible by brew organisation members.
 
 ## License
