@@ -1,0 +1,85 @@
+name: Refresh package feeds
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+concurrency: refresh-feeds-${{ github.ref }}
+
+jobs:
+  generate-feeds:
+    if: github.repository_owner == 'Homebrew'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # for listing the saved cache
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [formula, cask]
+    env:
+      HOMEBREW_DEVELOPER: 1
+      PACKAGE: ${{ matrix.package }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Homebrew
+        uses: Homebrew/actions/setup-homebrew@b5774e604ae5b43db5b6eb59a831cb604f1ce660 # 2026.12.07.1
+        with:
+          core: ${{ matrix.package == 'formula' }}
+          cask: ${{ matrix.package == 'cask' }}
+          stable: false
+
+      # Match the gzip caches restored by the site build.
+      - run: brew test-bot --only-cleanup-before
+
+      - name: Generate feeds
+        run: |
+          brew "generate-${PACKAGE}-feeds"
+          ruby script/validate-feeds.rb "_data/${PACKAGE}_feeds.json"
+
+      - name: Save feeds
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: _data/${{ matrix.package }}_feeds.json
+          key: ${{ matrix.package }}-feeds-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # actions/cache/save exits 0 when the upload fails. Cleanup removes gh.
+      - name: Confirm feeds were saved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ matrix.package }}-feeds-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          curl --fail --silent --show-error --get \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header "Accept: application/vnd.github+json" \
+            --data-urlencode "key=${KEY}" \
+            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/caches" |
+            ruby -rjson -e 'exit JSON.parse(STDIN.read).fetch("actions_caches").any? { |cache| cache.fetch("key") == ENV.fetch("KEY") }'
+
+  refresh-issue:
+    name: Open/close feed refresh issue
+    needs: generate-feeds
+    if: ${{ always() && github.repository_owner == 'Homebrew' && github.ref_name == 'main' }}
+    env:
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # for Homebrew/actions/create-or-update-issue
+    steps:
+      - name: Open, update, or close feed refresh issue
+        uses: Homebrew/actions/create-or-update-issue@b5774e604ae5b43db5b6eb59a831cb604f1ce660 # 2026.12.07.1
+        with:
+          token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          title: formulae.brew.sh package feed refresh failed!
+          body: The most recent [package feed refresh failed](${{ env.RUN_URL }}).
+          update-existing: ${{ needs.generate-feeds.result != 'success' }}
+          close-existing: ${{ needs.generate-feeds.result == 'success' }}
+          close-from-author: github-actions[bot]
+          close-comment: The most recent [package feed refresh succeeded](${{ env.RUN_URL }}). Closing issue.
