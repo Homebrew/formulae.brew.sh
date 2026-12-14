@@ -1,0 +1,161 @@
+name: Detect stuck deploys
+on:
+  pull_request:
+    paths: [.github/workflows/stuck-deploy.yml]
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+concurrency: stuck-deploy-${{ github.ref }}
+
+permissions: {}
+
+jobs:
+  detect:
+    if: github.repository_owner == 'Homebrew'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # for reading the deployed Pages artifacts
+      contents: read # for reading deployment refs
+      deployments: read # for finding successful Pages deployments
+      issues: write # for Homebrew/actions/create-or-update-issue
+    outputs:
+      stuck: ${{ steps.detect.outputs.stuck }}
+      generated-at: ${{ steps.detect.outputs.generated-at }}
+    steps:
+      - name: Compare the served API with the deploys that succeeded
+        id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Overlapping push and scheduled runs can deploy out of order, so
+          # one deployment newer than the served API is not enough.
+          STUCK_AFTER_MISSED_DEPLOYS: 2
+          # GitHub Pages can take this long to serve a deploy.
+          SETTLE_SECONDS: 900
+        run: |
+          set -euo pipefail
+          api=api/internal/packages.x86_64_linux.jws.json
+          generation() { jq -e '.payload | fromjson | .metadata.generated_at | numbers'; }
+          # The query string avoids the CDN's copy.
+          generated_at="$(
+            curl --fail --silent --show-error --location --retry 3 \
+              "https://formulae.brew.sh/${api}?${GITHUB_RUN_ID}" | generation
+          )"
+          # A full re-run creates a Pages deployment. Re-running deploy-issue alone creates none.
+          # shellcheck disable=SC2016 # GitHub expands the GraphQL variables.
+          gh api graphql -f owner="${GITHUB_REPOSITORY_OWNER}" -f repo="${GITHUB_REPOSITORY#*/}" -f query='
+            query($owner: String!, $repo: String!) {
+              repository(owner: $owner, name: $repo) {
+                deployments(first: 20, environments: ["github-pages"], orderBy: {field: CREATED_AT, direction: DESC}) {
+                  nodes { ref { name } statuses(first: 10) { nodes { state createdAt logUrl } } }
+                }
+              }
+            }' |
+            jq -r --argjson served "${generated_at}" --argjson settle "${SETTLE_SECONDS}" '
+              .data.repository.deployments.nodes[] | select(.ref.name == "main")
+              | first(.statuses.nodes[] | select(.state == "SUCCESS"))
+              | select((.createdAt | fromdate) | . > $served and . < now - $settle)
+              | .logUrl | split("/")[-1] | tonumber' >"${RUNNER_TEMP}/deploy-jobs"
+
+          missed_deploys=0
+          # Only download site archives if enough deployments could be missing.
+          if (( $(wc -l <"${RUNNER_TEMP}/deploy-jobs") >= STUCK_AFTER_MISSED_DEPLOYS )); then
+            while read -r job; do
+              run="$(gh api "repos/${GITHUB_REPOSITORY}/actions/jobs/${job}" --jq '"\(.run_id) \(.run_attempt)"')"
+              read -r run_id run_attempt <<<"${run}"
+              gh run download "${run_id}" --name "github-pages-${run_attempt}" \
+                --dir "${RUNNER_TEMP}" --repo "${GITHUB_REPOSITORY}"
+              deployed_at="$(tar -xOf "${RUNNER_TEMP}/artifact.tar" "./${api}" | generation)"
+              rm "${RUNNER_TEMP}/artifact.tar"
+              echo "Run ${run_id} attempt ${run_attempt} deployed API generation ${deployed_at}."
+              if (( deployed_at > generated_at )); then
+                ((++missed_deploys))
+                if (( missed_deploys >= STUCK_AFTER_MISSED_DEPLOYS )); then break; fi
+              fi
+            done <"${RUNNER_TEMP}/deploy-jobs"
+          fi
+          served="$(jq --null-input --raw-output --argjson generated_at "${generated_at}" '$generated_at | todate')"
+          stuck="$(jq --null-input "${missed_deploys} >= ${STUCK_AFTER_MISSED_DEPLOYS}")"
+          echo "formulae.brew.sh serves the API generated at ${served}. Stuck: ${stuck}."
+          {
+            echo "generated-at=${generated_at}"
+            echo "served=${served}"
+            echo "stuck=${stuck}"
+          } >>"${GITHUB_OUTPUT}"
+
+      - name: Open, update, or close stuck deploy issue
+        # Pull requests only check that detection still runs.
+        if: github.ref_name == 'main' && github.event_name != 'pull_request'
+        uses: Homebrew/actions/create-or-update-issue@b5774e604ae5b43db5b6eb59a831cb604f1ce660 # 2026.12.07.1
+        with:
+          token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          title: formulae.brew.sh deploys are not going live!
+          body: >-
+            formulae.brew.sh still serves the API generated at
+            ${{ steps.detect.outputs.served }} although later deploys
+            succeeded. A new commit to `main` has unstuck this before: merge
+            the pull request that changes `.github/deploy-nudge`.
+          labels: deploy failure
+          update-existing: ${{ steps.detect.outputs.stuck == 'true' }}
+          skip-if-unchanged: true
+          close-existing: ${{ steps.detect.outputs.stuck == 'false' }}
+          close-from-author: github-actions[bot]
+          close-comment: formulae.brew.sh [serves a recent deploy again](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}). Closing issue.
+
+  nudge:
+    needs: detect
+    if: needs.detect.outputs.stuck == 'true' && github.ref_name == 'main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # for pushing the nudge branch
+      pull-requests: write # for Homebrew/actions/get-or-create-pull-request
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure Git user
+        uses: Homebrew/actions/git-user-config@b5774e604ae5b43db5b6eb59a831cb604f1ce660 # 2026.12.07.1
+        with:
+          username: github-actions[bot]
+
+      - name: Prepare the deploy nudge branch
+        id: nudge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # One pull request per served generation, even after it is closed.
+          BRANCH: deploy-nudge-${{ needs.detect.outputs.generated-at }}
+        run: |
+          set -euo pipefail
+          existing_pr="$(
+            gh api --method GET "repos/${GITHUB_REPOSITORY}/pulls" \
+              -f "head=${GITHUB_REPOSITORY_OWNER}:${BRANCH}" -f state=all -F per_page=1 --jq '.[].number'
+          )"
+          if [[ -n "${existing_pr}" ]]; then
+            exit 0
+          fi
+          gh auth setup-git
+          remote_branch="$(git ls-remote --heads origin "refs/heads/${BRANCH}")"
+          if [[ -z "${remote_branch}" ]]; then
+            nudge="$(printf '%s\n' {a..z} {0..9} | grep --invert-match --line-regexp "$(<.github/deploy-nudge)" | shuf --head-count=1)"
+            echo "${nudge}" >.github/deploy-nudge
+            git switch -c "${BRANCH}"
+            git -c commit.gpgsign=false commit -m "Nudge the stuck deploy" .github/deploy-nudge
+            git push origin "HEAD:refs/heads/${BRANCH}"
+          fi
+          echo "branch=${BRANCH}" >>"${GITHUB_OUTPUT}"
+
+      - name: Propose the deploy nudge
+        if: steps.nudge.outputs.branch != ''
+        uses: Homebrew/actions/get-or-create-pull-request@b5774e604ae5b43db5b6eb59a831cb604f1ce660 # 2026.12.07.1
+        with:
+          head: ${{ steps.nudge.outputs.branch }}
+          base: ${{ github.event.repository.default_branch }}
+          title: Nudge the stuck deploy
+          body: |
+            formulae.brew.sh is not serving the deploys that have succeeded since the one it serves. A new commit to `main` has unstuck this before, so this changes the character in `.github/deploy-nudge` to make one.
+
+            Checks do not run on pull requests opened by `github-actions[bot]`: close and reopen this one if they are needed to merge.
