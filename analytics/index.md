@@ -92,6 +92,12 @@ See the [install event definitions](../docs/api/#install-events-and-package-name
         <td><a href="{{ site.baseurl }}/analytics/homebrew-os-arch-ci/365d/">365 days</a></td>
     </tr>
     <tr>
+        <td>OS/Architecture/Architecture Level/CI for Events</td>
+        <td><a href="{{ site.baseurl }}/analytics/homebrew-os-arch-level-ci/30d/">30 days</a></td>
+        <td><a href="{{ site.baseurl }}/analytics/homebrew-os-arch-level-ci/90d/">90 days</a></td>
+        <td><a href="{{ site.baseurl }}/analytics/homebrew-os-arch-level-ci/365d/">365 days</a></td>
+    </tr>
+    <tr>
         <td>Homebrew Prefixes for Events</td>
         <td><a href="{{ site.baseurl }}/analytics/homebrew-prefixes/30d/">30 days</a></td>
         <td><a href="{{ site.baseurl }}/analytics/homebrew-prefixes/90d/">90 days</a></td>

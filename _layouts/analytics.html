@@ -10,7 +10,7 @@ title: false
 <p><strong>Period</strong>: {{ analytics_data.start_date }} to {{ analytics_data.end_date }}, with {{ analytics_data.total_count | number_with_delimiter }} reported events{% if page.category == "homebrew-env-config" %} across {{ analytics_data.total_items | number_with_delimiter }} variables{% endif %}.</p>
 <details><summary>Source and definitions</summary>
 <p><strong>Source</strong>: Homebrew’s InfluxDB analytics, with notice and an opportunity to opt out before events are sent; <a href="{{ site.baseurl }}/api/{{ analytics_path }}/{{ page.category }}/{{ page.days }}.json">JSON</a> and <a href="https://docs.brew.sh/Analytics">collection details</a>.</p>
-<p><strong>Category</strong>: Reported {% case page.category %}{% when "os-version", "homebrew-versions" %}version{% when "homebrew-devcmdrun-developer" %}configuration{% when "homebrew-env-config" %}environment variable{% when "homebrew-os-arch-ci" %}OS, architecture and CI setup{% when "homebrew-prefixes" %}prefix{% when "brew-command-run", "brew-command-run-options", "brew-test-bot-test" %}command{% when "cask-install" %}cask{% else %}formula, including any options{% endcase %}, not a unique user or machine.</p>
+<p><strong>Category</strong>: Reported {% case page.category %}{% when "os-version", "homebrew-versions" %}version{% when "homebrew-devcmdrun-developer" %}configuration{% when "homebrew-env-config" %}environment variable{% when "homebrew-os-arch-ci" %}OS, architecture and CI setup{% when "homebrew-os-arch-level-ci" %}OS, architecture, architecture level and CI setup{% when "homebrew-prefixes" %}prefix{% when "brew-command-run", "brew-command-run-options", "brew-test-bot-test" %}command{% when "cask-install" %}cask{% else %}formula, including any options{% endcase %}, not a unique user or machine.</p>
 <p><strong>Events</strong>: {% case page.category %}{% when "install" %}Reported formula installation attempts, including upgrades, reinstalls, dependencies, source builds and CI.{% when "install-on-request" %}Reported formula installation attempts explicitly requested, including upgrades and reinstalls but excluding dependency-only requests.{% when "cask-install" %}Reported successful cask installations, upgrades and reinstalls.{% when "build-error" %}Reported formula build failures.{% when "homebrew-env-config" %}One randomly sampled configuration variable per invocation of selected common commands; values are never recorded.{% else %}Reported occurrences grouped by this category.{% endcase %}</p>
 {% if page.category == "homebrew-env-config" %}
 <p><strong>Default value</strong>: The documented default, not a user’s value.</p>
@@ -34,7 +34,7 @@ title: false
             Configuration
     {%- when "homebrew-env-config" -%}
             Variable
-    {%- when "homebrew-os-arch-ci" -%}
+    {%- when "homebrew-os-arch-ci", "homebrew-os-arch-level-ci" -%}
             Setup
     {%- when "homebrew-prefixes" -%}
             Prefix
@@ -75,6 +75,8 @@ title: false
                 <code>{{ item.env_config | escape }}</code>
         {%- when "homebrew-os-arch-ci" -%}
                 <code>{{ item.os_arch_ci | escape }}</code>
+        {%- when "homebrew-os-arch-level-ci" -%}
+                <code>{{ item.os_arch_level_ci | escape }}</code>
         {%- when "homebrew-prefixes" -%}
                 <code>{{ item.prefix | escape }}</code>
         {%- when "homebrew-versions" -%}
