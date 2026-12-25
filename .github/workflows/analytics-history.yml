@@ -31,7 +31,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: Homebrew/actions/setup-homebrew@0b16b605ebbe8881267b416ec353d8c56db035f2 # 2026.12.16.1
+      - uses: Homebrew/actions/setup-homebrew@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           stable: false
 
@@ -113,7 +113,7 @@ jobs:
 
       - name: Configure Git user
         if: env.PUBLISH == 'true'
-        uses: Homebrew/actions/git-user-config@0b16b605ebbe8881267b416ec353d8c56db035f2 # 2026.12.16.1
+        uses: Homebrew/actions/git-user-config@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           username: github-actions[bot]
 
@@ -148,7 +148,7 @@ jobs:
 
       - name: Propose completed-year archive
         if: env.PUBLISH == 'true' && steps.archive.outputs.branch != ''
-        uses: Homebrew/actions/get-or-create-pull-request@0b16b605ebbe8881267b416ec353d8c56db035f2 # 2026.12.16.1
+        uses: Homebrew/actions/get-or-create-pull-request@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           head: ${{ steps.archive.outputs.branch }}
           base: ${{ github.event.repository.default_branch }}
