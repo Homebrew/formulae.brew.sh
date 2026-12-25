@@ -87,7 +87,7 @@ jobs:
       - name: Open, update, or close stuck deploy issue
         # Pull requests only check that detection still runs.
         if: github.ref_name == 'main' && github.event_name != 'pull_request'
-        uses: Homebrew/actions/create-or-update-issue@0b16b605ebbe8881267b416ec353d8c56db035f2 # 2026.12.16.1
+        uses: Homebrew/actions/create-or-update-issue@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           token: ${{ github.token }}
           repository: ${{ github.repository }}
@@ -118,7 +118,7 @@ jobs:
           persist-credentials: false
 
       - name: Configure Git user
-        uses: Homebrew/actions/git-user-config@0b16b605ebbe8881267b416ec353d8c56db035f2 # 2026.12.16.1
+        uses: Homebrew/actions/git-user-config@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           username: github-actions[bot]
 
@@ -150,7 +150,7 @@ jobs:
 
       - name: Propose the deploy nudge
         if: steps.nudge.outputs.branch != ''
-        uses: Homebrew/actions/get-or-create-pull-request@0b16b605ebbe8881267b416ec353d8c56db035f2 # 2026.12.16.1
+        uses: Homebrew/actions/get-or-create-pull-request@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           head: ${{ steps.nudge.outputs.branch }}
           base: ${{ github.event.repository.default_branch }}
